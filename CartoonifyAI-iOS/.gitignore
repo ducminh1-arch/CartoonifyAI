@@ -1,8 +1,8 @@
 .DS_Store
 DerivedData/
 build/
-*.xcodeproj/xcuserdata/
-*.xcworkspace/xcuserdata/
+*.xcodeproj/
+*.xcworkspace/
 .swiftpm/
 .build/
 Pods/
@@ -11,4 +11,4 @@ Pods/
 *.p12
 *.mobileprovision
 node_modules/
-
+build.log

@@ -22,10 +22,13 @@ jobs:
       - name: Generate Xcode project
         run: xcodegen generate
 
+      - name: Install CocoaPods dependencies
+        run: pod install
+
       - name: Build iOS Simulator target
         run: |
           set -o pipefail
-          xcodebuild -project Cartoonify.xcodeproj \
+          xcodebuild -workspace Cartoonify.xcworkspace \
             -scheme Cartoonify \
             -destination 'generic/platform=iOS Simulator' \
             build CODE_SIGNING_ALLOWED=NO 2>&1 | tee build.log
@@ -36,4 +39,3 @@ jobs:
         with:
           name: xcodebuild-log
           path: build.log
-

@@ -7,9 +7,6 @@ options:
 packages:
   CartoonifyCore:
     path: Packages/CartoonifyCore
-  onnxruntime-swift-package-manager:
-    url: https://github.com/microsoft/onnxruntime-swift-package-manager
-    from: 1.18.0
 
 targets:
   Cartoonify:
@@ -37,8 +34,6 @@ targets:
         GENERATE_INFOPLIST_FILE: NO
     dependencies:
       - package: CartoonifyCore
-      - package: onnxruntime-swift-package-manager
-        product: onnxruntime
 
   CartoonifyTests:
     type: bundle.unit-test
