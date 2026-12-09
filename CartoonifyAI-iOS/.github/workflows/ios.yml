@@ -6,7 +6,7 @@ on:
 
 jobs:
   build-and-test:
-    runs-on: macos-latest
+    runs-on: macos-15
 
     steps:
       - name: Checkout repository
@@ -40,6 +40,7 @@ jobs:
           xcodebuild -workspace Cartoonify.xcworkspace \
             -scheme Cartoonify \
             -destination 'generic/platform=iOS Simulator' \
+            ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
             build CODE_SIGNING_ALLOWED=NO 2>&1 | tee build.log
 
       - name: Upload build log

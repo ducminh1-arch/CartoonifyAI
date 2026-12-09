@@ -47,4 +47,29 @@ final class CartoonifyAppTests: XCTestCase {
         XCTAssertEqual(64, result.resultImage.cgImage?.height)
         XCTAssertFalse(result.usedClassicFallback)
     }
+
+    func testAllBackgroundTemplatesRenderExpectedDimensions() {
+        let img = makeTestImage(width: 120, height: 150)
+        for tpl in BackgroundTemplates.all {
+            let out = BackgroundRenderer.compositeWithBackground(foreground: img, templateId: tpl.id)
+            XCTAssertEqual(120, out.cgImage?.width, "Width mismatch for \(tpl.id)")
+            XCTAssertEqual(150, out.cgImage?.height, "Height mismatch for \(tpl.id)")
+        }
+    }
+
+    func testAllStyleOverlaysRenderExpectedDimensions() {
+        let img = makeTestImage(width: 120, height: 150)
+        for style in Styles.all {
+            let out1 = OverlayRenderer.applyStyleOverlay(source: img, styleId: style.id, overlayPosterBadge: true, overlayActionBox: true)
+            XCTAssertEqual(120, out1.cgImage?.width, "Overlay width mismatch for \(style.id)")
+            XCTAssertEqual(150, out1.cgImage?.height, "Overlay height mismatch for \(style.id)")
+
+            let out2 = OverlayRenderer.applyStyleOverlay(source: img, styleId: style.id, overlayPosterBadge: true, overlayActionBox: true)
+            XCTAssertEqual(
+                ImageUtils.uiImageToRgba(out1)?.rgba,
+                ImageUtils.uiImageToRgba(out2)?.rgba,
+                "Overlay should be deterministic for \(style.id)"
+            )
+        }
+    }
 }

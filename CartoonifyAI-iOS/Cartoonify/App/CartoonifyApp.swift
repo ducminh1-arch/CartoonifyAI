@@ -3,10 +3,28 @@ import CartoonifyCore
 
 @main
 struct CartoonifyApp: App {
+    @State private var selectedTab: Int = 0
+
     var body: some Scene {
         WindowGroup {
-            Phase2TestView()
-                .preferredColorScheme(.dark)
+            VStack(spacing: 0) {
+                Picker("Phase View", selection: $selectedTab) {
+                    Text("Pipeline Test").tag(0)
+                    Text("BG & Overlays").tag(1)
+                }
+                .pickerStyle(.segmented)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+                .background(Color(red: 0.07, green: 0.08, blue: 0.15))
+
+                if selectedTab == 0 {
+                    Phase2TestView()
+                } else {
+                    Phase3RenderDebugView()
+                }
+            }
+            .background(Color(red: 0.04, green: 0.05, blue: 0.08).ignoresSafeArea())
+            .preferredColorScheme(.dark)
         }
     }
 }
@@ -15,6 +33,7 @@ private struct Phase2TestView: View {
     @State private var onnxEngine = OnnxEngine()
     @State private var originalImage: UIImage? = ImageUtils.loadSampleImage(fileName: "girl_selfie.jpg")
     @State private var selectedStyle: CartoonStyle?
+    @State private var selectedBgId: String = "none"
     @State private var useCoreML: Bool = false
     @State private var isProcessing: Bool = false
     @State private var progressMessage: String = ""
@@ -112,6 +131,30 @@ private struct Phase2TestView: View {
                     }
                 }
 
+                Text("Background Template:")
+                    .font(.caption)
+                    .foregroundColor(.gray)
+
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(BackgroundTemplates.all) { bg in
+                            let active = selectedBgId == bg.id
+                            Button(bg.name) {
+                                selectedBgId = bg.id
+                                if let style = selectedStyle, let img = originalImage {
+                                    runStyle(style, on: img)
+                                }
+                            }
+                            .font(.caption)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(Color(red: 0.11, green: 0.13, blue: 0.22))
+                            .foregroundColor(active ? Color(red: 0, green: 0.95, blue: 1.0) : .white)
+                            .cornerRadius(8)
+                        }
+                    }
+                }
+
                 if isProcessing {
                     ProgressView(value: Double(progressPercent), total: 100.0)
                         .tint(Color(red: 0, green: 0.95, blue: 1.0))
@@ -202,6 +245,7 @@ private struct Phase2TestView: View {
             chinTaper: tuning.chinTaper,
             eyeMagnify: tuning.eyeMagnify,
             enableFaceAlign: tuning.enableFaceAlign,
+            backgroundTemplate: selectedBgId,
             lineStrength: tuning.lineStrength,
             saturation: tuning.saturation,
             brightness: tuning.brightness,

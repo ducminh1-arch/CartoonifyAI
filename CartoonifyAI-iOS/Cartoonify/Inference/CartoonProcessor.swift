@@ -183,11 +183,29 @@ public final class CartoonProcessor {
             )
         }
 
-        // Step 7: Convert back to UIImage & return diagnostics
-        onProgress?("Finalizing...", 100)
-        guard let resultImage = ImageUtils.rgbaToUIImage(rgba: styledRgba, width: converted.width, height: converted.height) else {
+        // Step 5: Background Template Composition
+        onProgress?("Compositing background...", 92)
+        guard let styledImage = ImageUtils.rgbaToUIImage(rgba: styledRgba, width: converted.width, height: converted.height) else {
             throw NSError(domain: "CartoonProcessor", code: -3, userInfo: [NSLocalizedDescriptionKey: "Failed to encode result UIImage"])
         }
+        let compositedImage: UIImage
+        if !options.backgroundTemplate.isEmpty && options.backgroundTemplate != "none" {
+            compositedImage = BackgroundRenderer.compositeWithBackground(foreground: styledImage, templateId: options.backgroundTemplate)
+        } else {
+            compositedImage = styledImage
+        }
+
+        // Step 6: Style-specific graphical overlays
+        onProgress?("Adding style overlay...", 96)
+        let resultImage = OverlayRenderer.applyStyleOverlay(
+            source: compositedImage,
+            styleId: style.id,
+            overlayPosterBadge: options.overlayPosterBadge,
+            overlayActionBox: options.overlayActionBox
+        )
+
+        // Step 7: Return diagnostics
+        onProgress?("Finalizing...", 100)
 
         let elapsedMs = Int(Date().timeIntervalSince(start) * 1000.0)
         return CartoonifyResult(

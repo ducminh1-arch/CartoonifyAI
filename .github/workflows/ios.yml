@@ -4,7 +4,7 @@ on:
   pull_request:
 jobs:
   build:
-    runs-on: macos-latest
+    runs-on: macos-15
     defaults:
       run:
         working-directory: CartoonifyAI-iOS
@@ -32,7 +32,7 @@ jobs:
       - name: Build for iOS Simulator
         run: |
           set -o pipefail
-          xcodebuild -workspace Cartoonify.xcworkspace -scheme Cartoonify -destination 'generic/platform=iOS Simulator' build CODE_SIGNING_ALLOWED=NO 2>&1 | tee build.log
+          xcodebuild -workspace Cartoonify.xcworkspace -scheme Cartoonify -destination 'generic/platform=iOS Simulator' ARCHS=arm64 ONLY_ACTIVE_ARCH=YES build CODE_SIGNING_ALLOWED=NO 2>&1 | tee build.log
       - name: Upload build log
         if: always()
         uses: actions/upload-artifact@v4
