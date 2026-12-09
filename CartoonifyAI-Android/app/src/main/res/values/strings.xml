@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Cartoonify AI</string>
+    <string name="offline_ai">Offline AI</string>
+    <string name="pro_chip">PRO</string>
+
+    <string name="nav_explore">Explore</string>
+    <string name="nav_studio">Studio</string>
+    <string name="nav_creations">Creations</string>
+    <string name="nav_settings">Settings</string>
+
+    <string name="btn_upload_photo">Upload Photo</string>
+    <string name="btn_camera">Camera</string>
+    <string name="btn_original_photo">Original Photo</string>
+    <string name="btn_original_short">Original</string>
+    <string name="btn_share">Share</string>
+    <string name="btn_save_library">Save to Photo Library</string>
+
+    <string name="badge_original_photo">ORIGINAL PHOTO</string>
+    <string name="prompt_select_style">✨ Select a style below to cartoonify</string>
+    <string name="label_before">BEFORE</string>
+    <string name="label_cartoon">CARTOON</string>
+    <string name="badge_full_cartoon">✨ 100% CARTOON</string>
+    <string name="badge_pip_original">ORIGINAL</string>
+    <string name="mode_split">Split</string>
+    <string name="mode_cartoon">Cartoon</string>
+    <string name="mode_pip">PiP</string>
+
+    <string name="section_demo_portraits">TRY DEMO PORTRAITS</string>
+    <string name="badge_current_portrait">ĐANG CHỌN</string>
+    <string name="section_choose_style">CHOOSE CARTOON STYLE:</string>
+    <string name="section_backgrounds">CARTOON BACKGROUND &amp; TEMPLATES</string>
+    <string name="btn_adjust_tuning">Adjust Caricature &amp; Face Warp</string>
+
+    <string name="tuning_title">Fine-Tune AI Controls &amp; Mesh</string>
+    <string name="tuning_reset">Reset</string>
+    <string name="tuning_warp_label">Head Bulge Scale (Đầu to biếm họa)</string>
+    <string name="tuning_eye_label">Anime Big Eyes (Phóng to mắt)</string>
+    <string name="tuning_chin_label">Chin &amp; Body Pinch (Thân nhỏ đầu to)</string>
+    <string name="tuning_line_label">Ink Contours &amp; Outlines</string>
+    <string name="tuning_sat_label">Color Vibrance &amp; Saturation</string>
+    <string name="tuning_toggle_align">Auto Face Tilt Alignment (0° Eye Level)</string>
+    <string name="tuning_toggle_landmarks">Show ML Kit Face Mesh &amp; Landmarks</string>
+    <string name="tuning_toggle_poster">Show \"RIVIERA RUSH\" Game Poster Badge</string>
+    <string name="tuning_toggle_action">Show Collector Blister Card Box</string>
+
+    <string name="processing_title">✨ Cartoonifying portrait…</string>
+    <string name="processing_sub">Transforming portrait to authentic cartoon style</string>
+    <string name="processing_offline_suffix">%1$d%% — 100%% Offline on device</string>
+
+    <string name="toast_uploaded">Photo uploaded! Choose a cartoon style below.</string>
+    <string name="toast_captured">Photo captured! Choose a cartoon style below.</string>
+    <string name="toast_reverted">Reverted to original photo</string>
+    <string name="toast_saved">Saved to Photo Library &amp; Creations!</string>
+    <string name="toast_failed">Failed to process image. Please try another.</string>
+
+    <string name="share_title">Cartoonify AI Look</string>
+    <string name="share_text">Xem ảnh cartoon của tôi tạo bằng Cartoonify AI!</string>
+
+    <string name="camera_title">Take Portrait Selfie</string>
+    <string name="camera_align_hint">ALIGN FACE HERE</string>
+    <string name="camera_error">Camera access denied or unavailable. Please check permissions.</string>
+    <string name="camera_retry">Retry Access</string>
+</resources>
+
