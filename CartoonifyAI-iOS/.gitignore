@@ -6,6 +6,7 @@ build/
 .swiftpm/
 .build/
 Pods/
+Vendor/
 *.ipa
 *.xcarchive
 *.p12

@@ -19,14 +19,20 @@ jobs:
         working-directory: Packages/CartoonifyCore
         run: swift test
 
+      - name: Cache ONNX Runtime iOS Vendor archives
+        uses: actions/cache@v4
+        with:
+          path: Vendor
+          key: ort-ios-vendor-${{ hashFiles('scripts/fetch_ort_ios.sh') }}
+
+      - name: Fetch ONNX Runtime iOS archives
+        run: bash scripts/fetch_ort_ios.sh
+
       - name: Generate Xcode project
         run: xcodegen generate
 
       - name: Install CocoaPods dependencies
-        run: |
-          echo "insecure" >> ~/.curlrc
-          pod install
-          sed -i '' '/^insecure$/d' ~/.curlrc
+        run: pod install
 
       - name: Build iOS Simulator target
         run: |

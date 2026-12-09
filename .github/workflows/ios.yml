@@ -18,13 +18,17 @@ jobs:
             echo "== swift test in $d"
             (cd "$d" && swift test)
           done
+      - name: Cache ONNX Runtime iOS Vendor archives
+        uses: actions/cache@v4
+        with:
+          path: CartoonifyAI-iOS/Vendor
+          key: ort-ios-vendor-${{ hashFiles('CartoonifyAI-iOS/scripts/fetch_ort_ios.sh') }}
+      - name: Fetch ONNX Runtime iOS archives
+        run: bash scripts/fetch_ort_ios.sh
       - name: Generate Xcode project
         run: xcodegen generate
       - name: Install CocoaPods dependencies
-        run: |
-          echo "insecure" >> ~/.curlrc
-          pod install
-          sed -i '' '/^insecure$/d' ~/.curlrc
+        run: pod install
       - name: Build for iOS Simulator
         run: |
           set -o pipefail
