@@ -1,6 +1,10 @@
 import Foundation
 import UIKit
+#if canImport(onnxruntime_objc)
+import onnxruntime_objc
+#else
 import onnxruntime
+#endif
 import CartoonifyCore
 
 public struct InferenceResult {

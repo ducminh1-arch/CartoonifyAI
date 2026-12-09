@@ -20,10 +20,12 @@ jobs:
           done
       - name: Generate Xcode project
         run: xcodegen generate
+      - name: Install CocoaPods dependencies
+        run: pod install
       - name: Build for iOS Simulator
         run: |
           set -o pipefail
-          xcodebuild -project Cartoonify.xcodeproj -scheme Cartoonify -destination 'generic/platform=iOS Simulator' build CODE_SIGNING_ALLOWED=NO | tee build.log
+          xcodebuild -workspace Cartoonify.xcworkspace -scheme Cartoonify -destination 'generic/platform=iOS Simulator' build CODE_SIGNING_ALLOWED=NO 2>&1 | tee build.log
       - name: Upload build log
         if: always()
         uses: actions/upload-artifact@v4
