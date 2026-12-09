@@ -259,7 +259,7 @@ public final class OnnxEngine {
         let ns = fileName as NSString
         let name = ns.deletingPathExtension
         let ext = ns.pathExtension
-        if let path = Bundle.main.path(forResource: name, ofType: ext, subdirectory: "Models") {
+        if let path = Bundle.main.path(forResource: name, ofType: ext, inDirectory: "Models") {
             return path
         }
         if let path = Bundle.main.path(forResource: name, ofType: ext) {
