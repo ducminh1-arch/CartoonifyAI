@@ -7,6 +7,9 @@ options:
 packages:
   CartoonifyCore:
     path: Packages/CartoonifyCore
+  onnxruntime-swift-package-manager:
+    url: https://github.com/microsoft/onnxruntime-swift-package-manager
+    from: 1.18.0
 
 targets:
   Cartoonify:
@@ -15,6 +18,14 @@ targets:
     deploymentTarget: "15.0"
     sources:
       - path: Cartoonify
+        excludes:
+          - Resources/Models
+          - Resources/Samples
+    resources:
+      - path: Cartoonify/Resources/Models
+        type: folder
+      - path: Cartoonify/Resources/Samples
+        type: folder
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.cartoonify.ai
@@ -26,6 +37,8 @@ targets:
         GENERATE_INFOPLIST_FILE: NO
     dependencies:
       - package: CartoonifyCore
+      - package: onnxruntime-swift-package-manager
+        product: onnxruntime
 
   CartoonifyTests:
     type: bundle.unit-test
@@ -38,4 +51,3 @@ targets:
         SWIFT_VERSION: "5.9"
     dependencies:
       - target: Cartoonify
-
