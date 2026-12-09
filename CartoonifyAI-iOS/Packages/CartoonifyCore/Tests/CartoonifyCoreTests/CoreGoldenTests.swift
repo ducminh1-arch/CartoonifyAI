@@ -171,7 +171,9 @@ final class CoreGoldenTests: XCTestCase {
 
         let nhwc = TensorIO.preprocessImage(rgba: s48x36, width: 48, height: 36, targetSize: 16, layout: .nhwc)
         XCTAssertEqual([1, 16, 16, 3], nhwc.dims)
-        let sumNhwc = nhwc.data.reduce(0.0) { $0 + Double($1) }
+        let sumNhwc: Double = nhwc.data.reduce(0.0) { (acc: Double, val: Float) -> Double in
+            acc + Double(val)
+        }
         XCTAssertEqual(10.917647, sumNhwc, accuracy: 1e-4)
         XCTAssertEqual(-1.0, nhwc.data[0], accuracy: 1e-5)
         XCTAssertEqual(-1.0, nhwc.data[1], accuracy: 1e-5)
@@ -183,7 +185,9 @@ final class CoreGoldenTests: XCTestCase {
 
         let nchw = TensorIO.preprocessImage(rgba: s48x36, width: 48, height: 36, targetSize: 16, layout: .nchw)
         XCTAssertEqual([1, 3, 16, 16], nchw.dims)
-        let sumNchw = nchw.data.reduce(0.0) { $0 + Double($1) }
+        let sumNchw: Double = nchw.data.reduce(0.0) { (acc: Double, val: Float) -> Double in
+            acc + Double(val)
+        }
         XCTAssertEqual(10.917647, sumNchw, accuracy: 1e-4)
         let chSize = 16 * 16
         XCTAssertEqual(-1.0, nchw.data[0], accuracy: 1e-5)
@@ -195,7 +199,11 @@ final class CoreGoldenTests: XCTestCase {
     }
 
     func testTensorPostprocessMatchesGolden() {
-        var t = (0..<(1 * 4 * 4 * 3)).map { i in Float((i * 37) % 200) / 100.0 - 1.0 }
+        let count1: Int = 48
+        var t: [Float] = (0..<count1).map { (i: Int) -> Float in
+            let modVal: Int = (i * 37) % 200
+            return Float(modVal) / 100.0 - 1.0
+        }
         t[5] = 3.5
         t[10] = -3.2
         t[20] = 130.0
@@ -216,7 +224,11 @@ final class CoreGoldenTests: XCTestCase {
         XCTAssertEqual(177, out1[last + 2])
         XCTAssertEqual(255, out1[last + 3])
 
-        let t2 = (0..<(1 * 3 * 4 * 4)).map { i in Float((i * 53) % 200) / 100.0 - 1.0 }
+        let count2: Int = 48
+        let t2: [Float] = (0..<count2).map { (i: Int) -> Float in
+            let modVal: Int = (i * 53) % 200
+            return Float(modVal) / 100.0 - 1.0
+        }
         let out2 = TensorIO.postprocessOutput(outputData: t2, dims: [1, 3, 4, 4], origWidth: 6, origHeight: 5)
         assertSumNear(11_077, rgbSum(out2), "postprocess nchw")
         XCTAssertEqual(0, out2[0])
