@@ -71,6 +71,7 @@ Pod::Spec.new do |s|
   s.platform              = :ios, '15.0'
   s.ios.deployment_target = '15.0'
   s.module_name           = 'onnxruntime_objc'
+  s.static_framework      = true
   s.requires_arc          = true
   s.dependency            'onnxruntime-c', '1.20.0'
   s.source_files          = 'objectivec/*.{h,m,mm}', 'objectivec/include/*.h'
