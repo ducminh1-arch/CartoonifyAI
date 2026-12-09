@@ -14,10 +14,10 @@ ORT_OBJC_DIR="$VENDOR_DIR/onnxruntime-objc"
 
 mkdir -p "$VENDOR_DIR"
 
-if [ ! -f "$ORT_C_DIR/onnxruntime-c.podspec" ] || [ ! -d "$ORT_C_DIR/onnxruntime.xcframework" ]; then
+if [ ! -f "$ORT_C_DIR/onnxruntime-c.podspec" ] || [ ! -d "$ORT_C_DIR/onnxruntime.xcframework" ] || [ ! -d "$ORT_C_DIR/Headers" ]; then
   echo "==> Downloading microsoft.ml.onnxruntime ${ORT_VERSION} from NuGet..."
   rm -rf "$ORT_C_DIR"
-  mkdir -p "$ORT_C_DIR"
+  mkdir -p "$ORT_C_DIR/Headers"
   TMP_NUPKG="$VENDOR_DIR/ort.nupkg.zip"
   curl -fL --retry 3 "$NUPKG_URL" -o "$TMP_NUPKG"
   unzip -q -o "$TMP_NUPKG" "runtimes/ios/native/onnxruntime.xcframework.zip" -d "$ORT_C_DIR"
@@ -29,6 +29,9 @@ if [ ! -f "$ORT_C_DIR/onnxruntime-c.podspec" ] || [ ! -d "$ORT_C_DIR/onnxruntime
     find "$ORT_C_DIR" -maxdepth 3
     exit 1
   fi
+
+  find "$ORT_C_DIR/onnxruntime.xcframework" -path "*/onnxruntime.framework/Headers/*.h" -exec cp -f {} "$ORT_C_DIR/Headers/" \;
+  echo "==> Copied headers to $ORT_C_DIR/Headers: $(ls "$ORT_C_DIR/Headers" | wc -l) files"
 
   cat > "$ORT_C_DIR/onnxruntime-c.podspec" <<'EOF'
 Pod::Spec.new do |s|
@@ -81,7 +84,8 @@ Pod::Spec.new do |s|
   s.pod_target_xcconfig   = {
     'CLANG_CXX_LANGUAGE_STANDARD' => 'c++17',
     'CLANG_CXX_LIBRARY' => 'libc++',
-    'HEADER_SEARCH_PATHS' => '"$(PODS_TARGET_SRCROOT)/objectivec" "$(PODS_TARGET_SRCROOT)/objectivec/include"'
+    'GCC_PREPROCESSOR_DEFINITIONS' => '$(inherited) ORT_OBJC_BUILD_AS_POD=1',
+    'HEADER_SEARCH_PATHS' => '"$(PODS_TARGET_SRCROOT)/objectivec" "$(PODS_TARGET_SRCROOT)/objectivec/include" "$(PODS_TARGET_SRCROOT)/../onnxruntime-c/Headers"'
   }
 end
 EOF
