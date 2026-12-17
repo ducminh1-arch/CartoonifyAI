@@ -218,6 +218,7 @@ public struct StudioView: View {
             .shadow(color: .black.opacity(0.35), radius: 6, x: 0, y: 2)
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(title)
     }
 
     private func errorBanner(message: String) -> some View {
@@ -296,6 +297,8 @@ public struct StudioView: View {
             .buttonStyle(.plain)
             .disabled(viewModel.isProcessing || viewModel.activeDisplayImage == nil)
             .opacity(viewModel.isProcessing ? 0.6 : 1.0)
+            .accessibilityLabel("Share portrait")
+            .accessibilityHint("Opens iOS share sheet for the current portrait")
 
             Button {
                 viewModel.saveToPhotosAndCreations()
@@ -316,6 +319,8 @@ public struct StudioView: View {
             .buttonStyle(.plain)
             .disabled(viewModel.isProcessing || viewModel.activeDisplayImage == nil)
             .opacity(viewModel.isProcessing ? 0.6 : 1.0)
+            .accessibilityLabel("Save to Photo Library")
+            .accessibilityHint("Saves the portrait to Photos and your Creations gallery")
         }
     }
 

@@ -286,6 +286,10 @@ public struct SplitSliderView: View {
                 )
         }
         .position(x: dividerX, y: height / 2.0)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Before and after split divider")
+        .accessibilityValue("\(Int((splitPosition * 100.0).rounded())) percent")
+        .accessibilityHint("Drag left or right to compare original and cartoonized portrait")
     }
 
     private var cartoonModeOverlay: some View {
@@ -406,6 +410,8 @@ public struct SplitSliderView: View {
                         .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel("\(mode.title) comparison mode")
+                    .accessibilityAddTraits(isActive ? [.isSelected] : [])
                 }
             }
             .padding(3)
@@ -437,6 +443,8 @@ public struct SplitSliderView: View {
                 )
             }
             .buttonStyle(.plain)
+            .accessibilityLabel("Revert to original photo")
+            .accessibilityHint("Hides cartoon effect and displays your original photo")
         }
         .padding(12)
     }

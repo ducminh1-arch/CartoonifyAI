@@ -20,12 +20,20 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
 	<string>Cartoonify AI needs camera access so you can take portrait selfies to cartoonify offline.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Cartoonify AI needs photo library add access to save your cartoonized portraits.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Cartoonify AI needs photo library access so you can select portraits to cartoonify offline.</string>
+	<key>UIStatusBarStyle</key>
+	<string>UIStatusBarStyleLightContent</string>
+	<key>UIViewControllerBasedStatusBarAppearance</key>
+	<true/>
 	<key>UILaunchScreen</key>
 	<dict>
 		<key>UIColorName</key>

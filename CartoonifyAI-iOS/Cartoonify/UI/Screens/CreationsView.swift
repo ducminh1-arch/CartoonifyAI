@@ -215,6 +215,7 @@ public struct CreationsView: View {
                             .clipShape(Circle())
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel("Delete creation")
                 }
             }
             .padding(10)
@@ -284,6 +285,7 @@ private struct CreationDetailSheet: View {
                             .clipShape(Circle())
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel("Close preview")
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 14)
@@ -319,6 +321,7 @@ private struct CreationDetailSheet: View {
                         }
                         .buttonStyle(.plain)
                         .padding(12)
+                        .accessibilityLabel("Toggle original and cartoon view")
                     }
                 }
                 .padding(.horizontal, 16)

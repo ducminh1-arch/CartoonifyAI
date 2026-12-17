@@ -133,6 +133,9 @@ public final class StudioViewModel: ObservableObject {
     private var processingTask: Task<Void, Never>?
     private var toastTask: Task<Void, Never>?
     private var hasUserEditedTuningForCurrentStyle: Bool = false
+    private var renderGeneration: UInt64 = 0
+    private var lastRenderedMaxDimension: Int = 0
+    public let previewMaxDimensionCap: Int = 720
 
     public convenience init() {
         let engine = OnnxEngine()
@@ -195,7 +198,7 @@ public final class StudioViewModel: ObservableObject {
 
     public func setCustomSourceImage(_ image: UIImage, title: String = "Your Photo", idPrefix: String = "custom") {
         cancelPendingProcessing()
-        let normalized = ImageUtils.normalizeOrientation(image)
+        let normalized = image.normalizedOrientation()
         selectedPortraitId = "\(idPrefix)_\(Int(Date().timeIntervalSince1970 * 1000))"
         selectedPortraitTitle = title
         sourceImage = normalized
@@ -238,6 +241,7 @@ public final class StudioViewModel: ObservableObject {
             cancelPendingProcessing()
             processedImage = curatedImage
             workingSourceImage = sourceImage
+            lastRenderedMaxDimension = exportResolution.maxDimension
             isTransformed = true
             isProcessing = false
             showToast("✨ Switched to \(style.name)!")
@@ -247,14 +251,14 @@ public final class StudioViewModel: ObservableObject {
             return
         }
 
-        scheduleDebouncedProcessing(toastOnComplete: "✨ Applied \(style.name)!")
+        scheduleDebouncedProcessing(toastOnComplete: "✨ Applied \(style.name)!", isInteractivePreview: false)
     }
 
     public func selectBackground(_ template: BackgroundTemplate) {
         selectedBackground = template
         errorMessage = nil
         guard selectedStyle != nil, isTransformed || sourceImage != nil else { return }
-        scheduleDebouncedProcessing(toastOnComplete: nil)
+        scheduleDebouncedProcessing(toastOnComplete: nil, isInteractivePreview: false)
     }
 
     public func updateTuning(_ update: (inout TuningParams) -> Void) {
@@ -276,7 +280,7 @@ public final class StudioViewModel: ObservableObject {
 
         hasUserEditedTuningForCurrentStyle = true
         guard isTransformed, selectedStyle != nil else { return }
-        scheduleDebouncedProcessing(toastOnComplete: nil)
+        scheduleDebouncedProcessing(toastOnComplete: nil, isInteractivePreview: true)
     }
 
     public func setShowLandmarks(_ enabled: Bool) {
@@ -302,7 +306,7 @@ public final class StudioViewModel: ObservableObject {
         tuningParams = defaults
         hasUserEditedTuningForCurrentStyle = false
         guard isTransformed, selectedStyle != nil else { return }
-        scheduleDebouncedProcessing(toastOnComplete: "Reset tuning to defaults")
+        scheduleDebouncedProcessing(toastOnComplete: "Reset tuning to defaults", isInteractivePreview: false)
     }
 
     public func openStudioWithPreset(sample: SamplePortrait, style: CartoonStyle, customImageFileName: String? = nil) {
@@ -325,8 +329,10 @@ public final class StudioViewModel: ObservableObject {
 
     // MARK: - Debounced Swift Concurrency Pipeline Execution
 
-    public func scheduleDebouncedProcessing(toastOnComplete: String?) {
+    public func scheduleDebouncedProcessing(toastOnComplete: String?, isInteractivePreview: Bool = false) {
         debounceTask?.cancel()
+        renderGeneration &+= 1
+        let scheduledGeneration = renderGeneration
         let delay = debounceNanoseconds
 
         debounceTask = Task { [weak self] in
@@ -337,12 +343,18 @@ public final class StudioViewModel: ObservableObject {
                     return
                 }
             }
-            guard !Task.isCancelled else { return }
-            self?.executeProcessing(toastOnComplete: toastOnComplete)
+            guard let self, !Task.isCancelled, scheduledGeneration == self.renderGeneration else { return }
+            self.executeProcessing(
+                toastOnComplete: toastOnComplete,
+                targetMaxDimension: isInteractivePreview
+                    ? min(self.previewMaxDimensionCap, self.exportResolution.maxDimension)
+                    : self.exportResolution.maxDimension,
+                generation: scheduledGeneration
+            )
         }
     }
 
-    private func executeProcessing(toastOnComplete: String?) {
+    private func executeProcessing(toastOnComplete: String?, targetMaxDimension: Int, generation: UInt64) {
         guard let style = selectedStyle else { return }
         guard let inputImage = resolveProcessingInputImage() else { return }
 
@@ -350,7 +362,6 @@ public final class StudioViewModel: ObservableObject {
         let currentParams = tuningParams
         let currentBgId = selectedBackground.id
         let useCoreMLFlag = useCoreML
-        let targetMaxDim = exportResolution.maxDimension
         let factory = processorFactory
 
         isProcessing = true
@@ -370,7 +381,7 @@ public final class StudioViewModel: ObservableObject {
             brightness: currentParams.brightness,
             overlayPosterBadge: currentParams.overlayPosterBadge,
             overlayActionBox: currentParams.overlayActionBox,
-            maxDimension: targetMaxDim,
+            maxDimension: targetMaxDimension,
             useCoreML: useCoreMLFlag
         )
 
@@ -378,20 +389,22 @@ public final class StudioViewModel: ObservableObject {
             let outcome: Result<CartoonifyResult, Error> = await Task.detached(priority: .userInitiated) {
                 let processor = factory()
                 do {
+                    try Task.checkCancellation()
                     let result = try processor.processCartoonify(sourceImage: inputImage, options: options) { msg, pct in
                         Task { @MainActor [weak self] in
-                            guard let self, !Task.isCancelled else { return }
+                            guard let self, !Task.isCancelled, generation == self.renderGeneration else { return }
                             self.progressMessage = msg
                             self.progressPercent = pct
                         }
                     }
+                    try Task.checkCancellation()
                     return .success(result)
                 } catch {
                     return .failure(error)
                 }
             }.value
 
-            guard let self, !Task.isCancelled else { return }
+            guard let self, !Task.isCancelled, generation == self.renderGeneration else { return }
             self.isProcessing = false
 
             switch outcome {
@@ -400,12 +413,16 @@ public final class StudioViewModel: ObservableObject {
                 self.workingSourceImage = res.workingSourceImage
                 self.landmarks = res.landmarks
                 self.diagnostics = res.diagnostics
+                self.lastRenderedMaxDimension = targetMaxDimension
                 self.isTransformed = true
                 self.progressPercent = 100
                 if let toastOnComplete {
                     self.showToast(toastOnComplete)
                 }
             case .failure(let error):
+                if error is CancellationError {
+                    return
+                }
                 self.errorMessage = "Failed to process image: \(error.localizedDescription)"
                 self.showToast("Failed to process image. Please try another.")
             }
@@ -453,12 +470,16 @@ public final class StudioViewModel: ObservableObject {
     }
 
     public func prepareShare() {
-        guard let image = activeDisplayImage else {
+        guard activeDisplayImage != nil else {
             showToast("No image available to share")
             return
         }
-        shareImage = image
-        isSharePresented = true
+        Task { [weak self] in
+            guard let self else { return }
+            guard let exportImg = await self.resolveExportImage() else { return }
+            self.shareImage = exportImg
+            self.isSharePresented = true
+        }
     }
 
     public func prepareShare(image: UIImage) {
@@ -484,18 +505,20 @@ public final class StudioViewModel: ObservableObject {
     }
 
     public func saveToPhotosAndCreations() {
-        guard let resultImg = activeDisplayImage else { return }
-        let originalImg = sourceImage ?? resultImg
+        guard activeDisplayImage != nil else { return }
+        let originalImg = sourceImage
         let styleId = selectedStyle?.id ?? "original"
         let bgId = selectedBackground.id
 
         Task { [weak self] in
             guard let self else { return }
+            guard let resultImg = await self.resolveExportImage() else { return }
+            let orig = originalImg ?? resultImg
             do {
                 try await self.photoLibraryService.saveImage(resultImg)
                 _ = try self.saveCreationToStoreOnly(
                     resultImage: resultImg,
-                    originalImage: originalImg,
+                    originalImage: orig,
                     styleId: styleId,
                     backgroundTemplate: bgId
                 )
@@ -505,7 +528,7 @@ public final class StudioViewModel: ObservableObject {
                 // Still save locally to Creations even if Photo Library permission was denied
                 _ = try? self.saveCreationToStoreOnly(
                     resultImage: resultImg,
-                    originalImage: originalImg,
+                    originalImage: orig,
                     styleId: styleId,
                     backgroundTemplate: bgId
                 )
@@ -515,6 +538,66 @@ public final class StudioViewModel: ObservableObject {
                 self.errorMessage = error.localizedDescription
                 self.showToast("Failed to save creation")
             }
+        }
+    }
+
+    public func resolveExportImage() async -> UIImage? {
+        guard isTransformed,
+              let style = selectedStyle,
+              lastRenderedMaxDimension < exportResolution.maxDimension,
+              let inputImage = resolveProcessingInputImage() else {
+            return activeDisplayImage
+        }
+
+        let targetDim = exportResolution.maxDimension
+        let params = tuningParams
+        let bgId = selectedBackground.id
+        let useCoreMLFlag = useCoreML
+        let factory = processorFactory
+
+        isProcessing = true
+        progressMessage = "Exporting \(exportResolution.label)..."
+        progressPercent = 20
+
+        let options = CartoonifyOptions(
+            styleId: style.id,
+            warpFactor: params.warpFactor,
+            chinTaper: params.chinTaper,
+            eyeMagnify: params.eyeMagnify,
+            enableFaceAlign: params.enableFaceAlign,
+            backgroundTemplate: bgId,
+            lineStrength: params.lineStrength,
+            saturation: params.saturation,
+            brightness: params.brightness,
+            overlayPosterBadge: params.overlayPosterBadge,
+            overlayActionBox: params.overlayActionBox,
+            maxDimension: targetDim,
+            useCoreML: useCoreMLFlag
+        )
+
+        let outcome: Result<CartoonifyResult, Error> = await Task.detached(priority: .userInitiated) {
+            let processor = factory()
+            do {
+                let res = try processor.processCartoonify(sourceImage: inputImage, options: options, onProgress: nil)
+                return .success(res)
+            } catch {
+                return .failure(error)
+            }
+        }.value
+
+        isProcessing = false
+        switch outcome {
+        case .success(let res):
+            processedImage = res.resultImage
+            workingSourceImage = res.workingSourceImage
+            landmarks = res.landmarks
+            diagnostics = res.diagnostics
+            lastRenderedMaxDimension = targetDim
+            progressPercent = 100
+            return res.resultImage
+        case .failure(let error):
+            errorMessage = "Export failed: \(error.localizedDescription)"
+            return activeDisplayImage
         }
     }
 
@@ -627,9 +710,11 @@ public final class StudioViewModel: ObservableObject {
         diagnostics = nil
         errorMessage = nil
         hasUserEditedTuningForCurrentStyle = false
+        lastRenderedMaxDimension = 0
     }
 
     private func cancelPendingProcessing() {
+        renderGeneration &+= 1
         debounceTask?.cancel()
         processingTask?.cancel()
         isProcessing = false

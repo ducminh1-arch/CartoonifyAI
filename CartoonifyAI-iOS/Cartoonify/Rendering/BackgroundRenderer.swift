@@ -81,34 +81,36 @@ public enum BackgroundRenderer {
         if templateId.isEmpty || templateId == "none" {
             return foreground
         }
-        guard let cgFg = foreground.cgImage else { return foreground }
-        let width = cgFg.width
-        let height = cgFg.height
-        let size = CGSize(width: width, height: height)
+        return autoreleasepool {
+            guard let cgFg = foreground.cgImage else { return foreground }
+            let width = cgFg.width
+            let height = cgFg.height
+            let size = CGSize(width: width, height: height)
 
-        let maskedFg = createCutoutPortrait(source: foreground, width: width, height: height)
+            let maskedFg = createCutoutPortrait(source: foreground, width: width, height: height)
 
-        let format = UIGraphicsImageRendererFormat.default()
-        format.scale = 1.0
-        format.opaque = false
-        let renderer = UIGraphicsImageRenderer(size: size, format: format)
+            let format = UIGraphicsImageRendererFormat.default()
+            format.scale = 1.0
+            format.opaque = false
+            let renderer = UIGraphicsImageRenderer(size: size, format: format)
 
-        return renderer.image { ctx in
-            let cg = ctx.cgContext
-            renderTemplateBackground(cg: cg, templateId: templateId, width: width, height: height)
+            return renderer.image { ctx in
+                let cg = ctx.cgContext
+                renderTemplateBackground(cg: cg, templateId: templateId, width: width, height: height)
 
-            // Drop shadow for cartoon sticker / cel-shaded depth
-            cg.saveGState()
-            cg.setShadow(
-                offset: CGSize(width: 0, height: round(CGFloat(height) * 0.015)),
-                blur: round(CGFloat(width) * 0.04),
-                color: UIColor(white: 0, alpha: 0.45).cgColor
-            )
-            maskedFg.draw(in: CGRect(origin: .zero, size: size))
-            cg.restoreGState()
+                // Drop shadow for cartoon sticker / cel-shaded depth
+                cg.saveGState()
+                cg.setShadow(
+                    offset: CGSize(width: 0, height: round(CGFloat(height) * 0.015)),
+                    blur: round(CGFloat(width) * 0.04),
+                    color: UIColor(white: 0, alpha: 0.45).cgColor
+                )
+                maskedFg.draw(in: CGRect(origin: .zero, size: size))
+                cg.restoreGState()
 
-            // Crisp foreground on top
-            maskedFg.draw(in: CGRect(origin: .zero, size: size))
+                // Crisp foreground on top
+                maskedFg.draw(in: CGRect(origin: .zero, size: size))
+            }
         }
     }
 

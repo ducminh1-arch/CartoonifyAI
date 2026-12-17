@@ -38,7 +38,7 @@ public struct PhotoPicker: UIViewControllerRepresentable {
             }
             provider.loadObject(ofClass: UIImage.self) { [weak self] object, _ in
                 if let image = object as? UIImage {
-                    let upright = ImageUtils.normalizeOrientation(image)
+                    let upright = image.normalizedOrientation()
                     DispatchQueue.main.async {
                         self?.onImagePicked(upright)
                     }

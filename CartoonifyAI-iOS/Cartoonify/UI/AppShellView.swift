@@ -122,6 +122,8 @@ public struct AppHeaderView: View {
             .onLongPressGesture(minimumDuration: 0.7) {
                 onLongPressDebug()
             }
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("Cartoonify AI")
 
             Spacer()
 
@@ -169,11 +171,13 @@ public struct AppHeaderView: View {
                     .shadow(color: .black.opacity(0.3), radius: 4, x: 0, y: 2)
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(isProUnlocked ? "Cartoonify PRO active" : "Upgrade to Cartoonify PRO")
+                .accessibilityHint("Opens Cartoonify PRO subscription options")
             }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
-        .background(AppTheme.bgGlassHeavy)
+        .background(AppTheme.bgGlassHeavy.ignoresSafeArea(edges: .top))
         .overlay(
             Rectangle()
                 .fill(AppTheme.borderGlass)
@@ -223,12 +227,15 @@ public struct BottomNavBar: View {
                     .padding(.vertical, 6)
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(tab.title)
+                .accessibilityHint("Switches to the \(tab.title) tab")
+                .accessibilityAddTraits(isActive ? [.isSelected] : [])
             }
         }
         .padding(.horizontal, 10)
         .padding(.top, 6)
         .padding(.bottom, 6)
-        .background(AppTheme.bgGlassHeavy)
+        .background(AppTheme.bgGlassHeavy.ignoresSafeArea(edges: .bottom))
         .overlay(
             Rectangle()
                 .fill(AppTheme.borderGlass)

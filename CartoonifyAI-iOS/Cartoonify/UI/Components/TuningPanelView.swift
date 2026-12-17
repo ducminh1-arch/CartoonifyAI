@@ -51,6 +51,8 @@ public struct TuningPanelView: View {
                     .clipShape(Capsule())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("Reset tuning parameters")
+                .accessibilityHint("Restores caricature and style sliders to defaults")
             }
 
             // Face Detection & Alignment Diagnostics

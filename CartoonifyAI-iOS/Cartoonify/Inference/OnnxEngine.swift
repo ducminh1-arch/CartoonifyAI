@@ -131,62 +131,64 @@ public final class OnnxEngine {
         targetH: Int,
         fileName: String
     ) throws -> InferenceResult {
-        let preprocessed = TensorIO.preprocessImage(
-            rgba: rgba,
-            width: origWidth,
-            height: origHeight,
-            targetWidth: targetW,
-            targetHeight: targetH,
-            layout: .nhwc
-        )
+        try autoreleasepool {
+            let preprocessed = TensorIO.preprocessImage(
+                rgba: rgba,
+                width: origWidth,
+                height: origHeight,
+                targetWidth: targetW,
+                targetHeight: targetH,
+                layout: .nhwc
+            )
 
-        let byteCount = preprocessed.data.count * MemoryLayout<Float>.size
-        let inputData = NSMutableData(capacity: byteCount) ?? NSMutableData()
-        preprocessed.data.withUnsafeBufferPointer { ptr in
-            if let base = ptr.baseAddress {
-                inputData.append(base, length: byteCount)
+            let byteCount = preprocessed.data.count * MemoryLayout<Float>.size
+            let inputData = NSMutableData(capacity: byteCount) ?? NSMutableData()
+            preprocessed.data.withUnsafeBufferPointer { ptr in
+                if let base = ptr.baseAddress {
+                    inputData.append(base, length: byteCount)
+                }
             }
+
+            let inputShape: [NSNumber] = preprocessed.dims.map { NSNumber(value: $0) }
+            let inputTensor = try ORTValue(
+                tensorData: inputData,
+                elementType: .float,
+                shape: inputShape
+            )
+
+            let outputs = try cached.session.run(
+                withInputs: [cached.inputName: inputTensor],
+                outputNames: [cached.outputName],
+                runOptions: nil
+            )
+
+            guard let outTensor = outputs[cached.outputName] else {
+                throw NSError(domain: "OnnxEngine", code: -2, userInfo: [NSLocalizedDescriptionKey: "Missing output tensor \(cached.outputName)"])
+            }
+
+            let typeInfo = try outTensor.tensorTypeAndShapeInfo()
+            let outDims = typeInfo.shape.map { $0.intValue }
+            let outData = try outTensor.tensorData() as Data
+            let outFloats: [Float] = outData.withUnsafeBytes { rawPtr in
+                let buffer = rawPtr.bindMemory(to: Float.self)
+                return Array(buffer)
+            }
+
+            let outRgba = TensorIO.postprocessOutput(
+                outputData: outFloats,
+                dims: outDims,
+                origWidth: origWidth,
+                origHeight: origHeight
+            )
+
+            return InferenceResult(
+                rgba: outRgba,
+                modelFileName: fileName,
+                delegate: cached.delegateLabel,
+                inputWidth: targetW,
+                inputHeight: targetH
+            )
         }
-
-        let inputShape: [NSNumber] = preprocessed.dims.map { NSNumber(value: $0) }
-        let inputTensor = try ORTValue(
-            tensorData: inputData,
-            elementType: .float,
-            shape: inputShape
-        )
-
-        let outputs = try cached.session.run(
-            withInputs: [cached.inputName: inputTensor],
-            outputNames: [cached.outputName],
-            runOptions: nil
-        )
-
-        guard let outTensor = outputs[cached.outputName] else {
-            throw NSError(domain: "OnnxEngine", code: -2, userInfo: [NSLocalizedDescriptionKey: "Missing output tensor \(cached.outputName)"])
-        }
-
-        let typeInfo = try outTensor.tensorTypeAndShapeInfo()
-        let outDims = typeInfo.shape.map { $0.intValue }
-        let outData = try outTensor.tensorData() as Data
-        let outFloats: [Float] = outData.withUnsafeBytes { rawPtr in
-            let buffer = rawPtr.bindMemory(to: Float.self)
-            return Array(buffer)
-        }
-
-        let outRgba = TensorIO.postprocessOutput(
-            outputData: outFloats,
-            dims: outDims,
-            origWidth: origWidth,
-            origHeight: origHeight
-        )
-
-        return InferenceResult(
-            rgba: outRgba,
-            modelFileName: fileName,
-            delegate: cached.delegateLabel,
-            inputWidth: targetW,
-            inputHeight: targetH
-        )
     }
 
     private func getOrCreateSession(

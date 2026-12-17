@@ -46,6 +46,8 @@ public struct CameraSheetView: View {
                             .clipShape(Circle())
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel("Close camera")
+                    .accessibilityHint("Dismisses the camera capture sheet")
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 12)
@@ -99,6 +101,8 @@ public struct CameraSheetView: View {
                     .buttonStyle(.plain)
                     .disabled(!controller.canCapture)
                     .opacity(controller.canCapture ? 1.0 : 0.4)
+                    .accessibilityLabel("Switch camera")
+                    .accessibilityHint("Toggles between front and back camera")
 
                     Spacer()
 
@@ -126,6 +130,8 @@ public struct CameraSheetView: View {
                     .buttonStyle(.plain)
                     .disabled(!controller.canCapture || controller.isCapturing)
                     .opacity(controller.canCapture ? 1.0 : 0.4)
+                    .accessibilityLabel("Take photo")
+                    .accessibilityHint("Captures a portrait photo for cartoonification")
 
                     Spacer()
 
@@ -406,7 +412,7 @@ private final class CameraSessionController: NSObject, ObservableObject, AVCaptu
             return
         }
 
-        let upright = ImageUtils.normalizeOrientation(rawImage)
+        let upright = rawImage.normalizedOrientation()
         let finalImage = (currentPosition == .front) ? mirrorHorizontally(upright) : upright
 
         DispatchQueue.main.async {
@@ -416,14 +422,16 @@ private final class CameraSessionController: NSObject, ObservableObject, AVCaptu
     }
 
     private func mirrorHorizontally(_ image: UIImage) -> UIImage {
-        let size = image.size
-        let format = UIGraphicsImageRendererFormat.default()
-        format.scale = image.scale
-        let renderer = UIGraphicsImageRenderer(size: size, format: format)
-        return renderer.image { ctx in
-            ctx.cgContext.translateBy(x: size.width, y: 0)
-            ctx.cgContext.scaleBy(x: -1, y: 1)
-            image.draw(in: CGRect(origin: .zero, size: size))
+        autoreleasepool {
+            let size = image.size
+            let format = UIGraphicsImageRendererFormat.default()
+            format.scale = 1.0
+            let renderer = UIGraphicsImageRenderer(size: size, format: format)
+            return renderer.image { ctx in
+                ctx.cgContext.translateBy(x: size.width, y: 0)
+                ctx.cgContext.scaleBy(x: -1, y: 1)
+                image.draw(in: CGRect(origin: .zero, size: size))
+            }
         }
     }
 }
@@ -435,13 +443,13 @@ private struct CameraPreviewView: UIViewRepresentable {
 
     func makeUIView(context: Context) -> PreviewContainerView {
         let view = PreviewContainerView()
-        view.previewLayer.session = session
-        view.previewLayer.videoGravity = .resizeAspectFill
+        view.previewLayer?.session = session
+        view.previewLayer?.videoGravity = .resizeAspectFill
         return view
     }
 
     func updateUIView(_ uiView: PreviewContainerView, context: Context) {
-        uiView.previewLayer.session = session
+        uiView.previewLayer?.session = session
     }
 
     final class PreviewContainerView: UIView {
@@ -449,8 +457,8 @@ private struct CameraPreviewView: UIViewRepresentable {
             AVCaptureVideoPreviewLayer.self
         }
 
-        var previewLayer: AVCaptureVideoPreviewLayer {
-            layer as! AVCaptureVideoPreviewLayer
+        var previewLayer: AVCaptureVideoPreviewLayer? {
+            layer as? AVCaptureVideoPreviewLayer
         }
     }
 }

@@ -390,9 +390,133 @@ final class CartoonifyAppTests: XCTestCase {
         XCTAssertEqual(true, recorder.recordedOptions.last?.useCoreML)
         XCTAssertEqual(false, recorder.recordedOptions.last?.enableFaceAlign)
     }
+
+    // MARK: - Phase 6: Orientation, Export Upgrade & Stale Render Cancellation
+
+    func testImageNormalizedOrientationProducesUprightImage() {
+        let base = makeTestImage(width: 40, height: 60, color: .systemIndigo)
+        guard let cg = base.cgImage else {
+            XCTFail("Missing CGImage")
+            return
+        }
+        let rotated = UIImage(cgImage: cg, scale: 1.0, orientation: .right)
+        let normalized = rotated.normalizedOrientation()
+        XCTAssertEqual(.up, normalized.imageOrientation)
+        XCTAssertEqual(60, normalized.cgImage?.width)
+        XCTAssertEqual(40, normalized.cgImage?.height)
+    }
+
+    @MainActor
+    func testPreviewDownscaleAndExportResolutionUpgrade() async throws {
+        let recorder = MockCartoonProcessorRecorder(outputImage: makeTestImage(width: 64, height: 64, color: .systemBlue))
+        let store = CreationsStore(directoryURL: tempCreationsDir)
+        let settings = SettingsStore(defaults: testDefaults)
+        settings.exportResolution = .uhd2k
+
+        let vm = StudioViewModel(
+            processorFactory: { recorder },
+            creationsStore: store,
+            settingsStore: settings,
+            photoLibraryService: MockPhotoLibraryService(),
+            debounceNanoseconds: 30_000_000,
+            loadInitialSample: false
+        )
+
+        vm.setCustomSourceImage(makeTestImage(width: 64, height: 64), title: "Export Upgrade Test")
+        guard let style = Styles.find(id: "comic_book") else {
+            XCTFail("Missing comic_book style")
+            return
+        }
+
+        vm.selectStyle(style)
+        try await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertEqual(1440, recorder.recordedOptions.last?.maxDimension)
+
+        // Interactive slider drag uses preview cap (720)
+        vm.updateTuning { $0.lineStrength = 1.1 }
+        try await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertEqual(720, recorder.recordedOptions.last?.maxDimension)
+
+        // Export upgrades back to SettingsStore exportResolution (1440 for 2K Ultra)
+        let exported = await vm.resolveExportImage()
+        XCTAssertNotNil(exported)
+        XCTAssertEqual(1440, recorder.recordedOptions.last?.maxDimension)
+    }
+
+    @MainActor
+    func testCancelledStaleRenderDoesNotOverwriteNewerResult() async throws {
+        let staleImg = makeTestImage(width: 16, height: 16, color: .systemRed)
+        let freshImg = makeTestImage(width: 16, height: 16, color: .systemGreen)
+        let processor = DelayedMockCartoonProcessor(
+            outputsByStyle: [
+                "comic_book": (delayNs: 220_000_000, image: staleImg),
+                "cyberpunk": (delayNs: 20_000_000, image: freshImg)
+            ]
+        )
+        let store = CreationsStore(directoryURL: tempCreationsDir)
+        let settings = SettingsStore(defaults: testDefaults)
+        let vm = StudioViewModel(
+            processorFactory: { processor },
+            creationsStore: store,
+            settingsStore: settings,
+            photoLibraryService: MockPhotoLibraryService(),
+            debounceNanoseconds: 20_000_000,
+            loadInitialSample: false
+        )
+
+        vm.setCustomSourceImage(makeTestImage(width: 16, height: 16), title: "Race Test")
+        guard let slowStyle = Styles.find(id: "comic_book"),
+              let fastStyle = Styles.find(id: "cyberpunk") else {
+            XCTFail("Missing styles")
+            return
+        }
+
+        vm.selectStyle(slowStyle)
+        try await Task.sleep(nanoseconds: 60_000_000) // slow render is now in-flight
+        vm.selectStyle(fastStyle) // cancels slow render and starts fast render
+
+        try await Task.sleep(nanoseconds: 320_000_000) // wait past slow render's delay
+
+        XCTAssertEqual("cyberpunk", vm.selectedStyle?.id)
+        XCTAssertFalse(vm.isProcessing)
+        XCTAssertEqual(
+            ImageUtils.uiImageToRgba(freshImg)?.rgba,
+            vm.processedImage.flatMap { ImageUtils.uiImageToRgba($0)?.rgba }
+        )
+    }
 }
 
 // MARK: - Test Doubles
+
+private final class DelayedMockCartoonProcessor: CartoonProcessing {
+    private let outputsByStyle: [String: (delayNs: UInt64, image: UIImage)]
+
+    init(outputsByStyle: [String: (delayNs: UInt64, image: UIImage)]) {
+        self.outputsByStyle = outputsByStyle
+    }
+
+    func processCartoonify(
+        sourceImage: UIImage,
+        options: CartoonifyOptions,
+        onProgress: ((String, Int) -> Void)?
+    ) throws -> CartoonifyResult {
+        let entry = outputsByStyle[options.styleId] ?? (delayNs: 0, image: sourceImage)
+        if entry.delayNs > 0 {
+            Thread.sleep(forTimeInterval: Double(entry.delayNs) / 1_000_000_000.0)
+        }
+        onProgress?("Done", 100)
+        return CartoonifyResult(
+            resultImage: entry.image,
+            workingSourceImage: sourceImage,
+            landmarks: nil,
+            diagnostics: CartoonifyDiagnostics(detected: false, angleDeg: 0, confidence: 0, detectorName: "Mock"),
+            processingTimeMs: 1,
+            modelUsed: "Mock",
+            delegateUsed: "Mock",
+            usedClassicFallback: false
+        )
+    }
+}
 
 private final class MockCartoonProcessorRecorder: CartoonProcessing {
     private let lock = NSLock()
