@@ -6,17 +6,25 @@ import CartoonifyCore
 final class CartoonifyAppTests: XCTestCase {
 
     private var tempCreationsDir: URL!
+    private var testDefaultsSuiteName: String!
+    private var testDefaults: UserDefaults!
 
     override func setUpWithError() throws {
         try super.setUpWithError()
         tempCreationsDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("CartoonifyTests_\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: tempCreationsDir, withIntermediateDirectories: true)
+
+        testDefaultsSuiteName = "CartoonifyTests_\(UUID().uuidString)"
+        testDefaults = UserDefaults(suiteName: testDefaultsSuiteName)
     }
 
     override func tearDownWithError() throws {
         if let tempCreationsDir {
             try? FileManager.default.removeItem(at: tempCreationsDir)
+        }
+        if let testDefaultsSuiteName {
+            UserDefaults.standard.removePersistentDomain(forName: testDefaultsSuiteName)
         }
         try super.tearDownWithError()
     }
@@ -91,7 +99,7 @@ final class CartoonifyAppTests: XCTestCase {
         }
     }
 
-    // MARK: - Phase 4: CreationsStore Persistence Tests
+    // MARK: - Phase 4: CreationsStore & StudioViewModel Tests
 
     func testCreationsStoreSaveLoadAndDeletePersistence() throws {
         let store = CreationsStore(directoryURL: tempCreationsDir)
@@ -115,7 +123,6 @@ final class CartoonifyAppTests: XCTestCase {
 
         let reloaded = store.loadAll()
         XCTAssertEqual(2, reloaded.count)
-        // Newest-first ordering
         XCTAssertEqual(saved2.id, reloaded[0].id)
         XCTAssertEqual(saved1.id, reloaded[1].id)
         XCTAssertEqual("cyberpunk", reloaded[0].styleId)
@@ -133,15 +140,15 @@ final class CartoonifyAppTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: store.originalFileURL(for: saved1).path))
     }
 
-    // MARK: - Phase 4: StudioViewModel State Transitions & Debounced Processing
-
     @MainActor
     func testStudioViewModelStateTransitionsAndRevert() async throws {
         let recorder = MockCartoonProcessorRecorder(outputImage: makeTestImage(width: 64, height: 64, color: .systemPink))
         let store = CreationsStore(directoryURL: tempCreationsDir)
+        let settings = SettingsStore(defaults: testDefaults)
         let vm = StudioViewModel(
             processorFactory: { recorder },
             creationsStore: store,
+            settingsStore: settings,
             photoLibraryService: MockPhotoLibraryService(),
             debounceNanoseconds: 30_000_000,
             loadInitialSample: false
@@ -178,14 +185,12 @@ final class CartoonifyAppTests: XCTestCase {
         XCTAssertEqual(1, recorder.recordedOptions.count)
         XCTAssertEqual("comic_book", recorder.recordedOptions.first?.styleId)
 
-        // Toggling showLandmarks alone should NOT re-run CartoonProcessor when landmarks already exist
         let countBeforeToggle = recorder.recordedOptions.count
         vm.setShowLandmarks(true)
         try await Task.sleep(nanoseconds: 80_000_000)
         XCTAssertTrue(vm.tuningParams.showLandmarks)
         XCTAssertEqual(countBeforeToggle, recorder.recordedOptions.count)
 
-        // Reverting restores untransformed state
         vm.revertToOriginal()
         XCTAssertFalse(vm.isTransformed)
     }
@@ -194,9 +199,11 @@ final class CartoonifyAppTests: XCTestCase {
     func testStudioViewModelDebouncesRapidTuningAndBackgroundChanges() async throws {
         let recorder = MockCartoonProcessorRecorder(outputImage: makeTestImage(width: 64, height: 64, color: .systemTeal))
         let store = CreationsStore(directoryURL: tempCreationsDir)
+        let settings = SettingsStore(defaults: testDefaults)
         let vm = StudioViewModel(
             processorFactory: { recorder },
             creationsStore: store,
+            settingsStore: settings,
             photoLibraryService: MockPhotoLibraryService(),
             debounceNanoseconds: 300_000_000,
             loadInitialSample: false
@@ -208,13 +215,11 @@ final class CartoonifyAppTests: XCTestCase {
             return
         }
 
-        // Initial style selection
         vm.selectStyle(style)
         try await Task.sleep(nanoseconds: 420_000_000)
         XCTAssertEqual(1, recorder.recordedOptions.count)
         XCTAssertTrue(vm.isTransformed)
 
-        // Rapid slider drags + background switch within 300ms window should coalesce to 1 render
         vm.updateTuning { $0.warpFactor = 0.4 }
         try await Task.sleep(nanoseconds: 40_000_000)
         vm.updateTuning { $0.warpFactor = 0.65 }
@@ -224,11 +229,9 @@ final class CartoonifyAppTests: XCTestCase {
             vm.selectBackground(neonBg)
         }
 
-        // Before 300ms has elapsed after the last edit, no new render should have fired yet
         try await Task.sleep(nanoseconds: 100_000_000)
         XCTAssertEqual(1, recorder.recordedOptions.count)
 
-        // Wait past the 300ms debounce window
         try await Task.sleep(nanoseconds: 320_000_000)
         XCTAssertEqual(2, recorder.recordedOptions.count)
         let lastOptions = recorder.recordedOptions.last
@@ -241,9 +244,11 @@ final class CartoonifyAppTests: XCTestCase {
     func testStudioViewModelSavesAndDeletesCreationInStore() throws {
         let recorder = MockCartoonProcessorRecorder(outputImage: makeTestImage(width: 64, height: 64))
         let store = CreationsStore(directoryURL: tempCreationsDir)
+        let settings = SettingsStore(defaults: testDefaults)
         let vm = StudioViewModel(
             processorFactory: { recorder },
             creationsStore: store,
+            settingsStore: settings,
             photoLibraryService: MockPhotoLibraryService(),
             debounceNanoseconds: 50_000_000,
             loadInitialSample: false
@@ -264,6 +269,126 @@ final class CartoonifyAppTests: XCTestCase {
         vm.deleteCreation(id: saved.id)
         XCTAssertTrue(vm.creations.isEmpty)
         XCTAssertTrue(store.loadAll().isEmpty)
+    }
+
+    // MARK: - Phase 5: Explore Filtering, Creations Clear/Disk Usage & Settings Persistence
+
+    func testExploreCatalogCategoryFilteringCoversAllStyles() {
+        let allStyles = ExploreCatalog.styles(for: .all)
+        XCTAssertEqual(11, allStyles.count)
+
+        let animeIds = Set(ExploreCatalog.styles(for: .anime).map(\.id))
+        XCTAssertEqual(["anime", "shinkai"], animeIds)
+
+        let threeDIds = Set(ExploreCatalog.styles(for: .threeDAndToy).map(\.id))
+        XCTAssertEqual(["pixar3d", "action_figure", "claymation"], threeDIds)
+
+        let comicAndArtIds = Set(ExploreCatalog.styles(for: .comicAndArt).map(\.id))
+        XCTAssertEqual(["cartoon_avatar", "caricature", "game_poster", "street_art", "comic_book", "cyberpunk"], comicAndArtIds)
+
+        // All thematic categories union to all 11 styles
+        let unionIds = animeIds.union(threeDIds).union(comicAndArtIds)
+        XCTAssertEqual(Set(Styles.all.map(\.id)), unionIds)
+
+        let trending = ExploreCatalog.styles(for: .trending)
+        XCTAssertFalse(trending.isEmpty)
+        for style in Styles.all {
+            XCTAssertFalse(ExploreCatalog.previewAssetName(for: style.id).isEmpty)
+            XCTAssertFalse(ExploreCatalog.targetSample(for: style.id).id.isEmpty)
+        }
+    }
+
+    @MainActor
+    func testCreationsStoreClearAllAndDiskUsageCalculation() throws {
+        let store = CreationsStore(directoryURL: tempCreationsDir)
+        XCTAssertEqual(0, store.totalDiskUsageBytes())
+
+        let orig = makeTestImage(width: 96, height: 128, color: .systemRed)
+        let res = makeTestImage(width: 96, height: 128, color: .systemGreen)
+
+        let item1 = try store.saveCreation(resultImage: res, originalImage: orig, styleId: "anime", backgroundTemplate: "none")
+        let item2 = try store.saveCreation(resultImage: res, originalImage: orig, styleId: "pixar3d", backgroundTemplate: "tokyo_sunset")
+
+        let usedBytesBeforeClear = store.totalDiskUsageBytes()
+        XCTAssertGreaterThan(usedBytesBeforeClear, 500)
+
+        let settings = SettingsStore(defaults: testDefaults)
+        let vm = StudioViewModel(
+            processorFactory: { MockCartoonProcessorRecorder(outputImage: res) },
+            creationsStore: store,
+            settingsStore: settings,
+            photoLibraryService: MockPhotoLibraryService(),
+            debounceNanoseconds: 30_000_000,
+            loadInitialSample: false
+        )
+        XCTAssertEqual(2, vm.creations.count)
+        XCTAssertEqual(usedBytesBeforeClear, vm.creationsDiskUsageBytes())
+
+        vm.clearAllCreations()
+        XCTAssertTrue(vm.creations.isEmpty)
+        XCTAssertTrue(store.loadAll().isEmpty)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: store.resultFileURL(for: item1).path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: store.resultFileURL(for: item2).path))
+        XCTAssertLessThan(store.totalDiskUsageBytes(), usedBytesBeforeClear)
+    }
+
+    @MainActor
+    func testSettingsStorePersistenceAndViewModelIntegration() async throws {
+        let settings = SettingsStore(defaults: testDefaults)
+        XCTAssertFalse(settings.useCoreML)
+        XCTAssertTrue(settings.defaultFaceAlign)
+        XCTAssertFalse(settings.defaultShowLandmarks)
+        XCTAssertEqual(.fhd1080, settings.exportResolution)
+        XCTAssertFalse(settings.isProUnlocked)
+
+        let recorder = MockCartoonProcessorRecorder(outputImage: makeTestImage(width: 64, height: 64))
+        let store = CreationsStore(directoryURL: tempCreationsDir)
+        let vm = StudioViewModel(
+            processorFactory: { recorder },
+            creationsStore: store,
+            settingsStore: settings,
+            photoLibraryService: MockPhotoLibraryService(),
+            debounceNanoseconds: 30_000_000,
+            loadInitialSample: false
+        )
+
+        vm.useCoreML = true
+        vm.setDefaultFaceAlign(false)
+        vm.setDefaultShowLandmarks(true)
+        vm.exportResolution = .uhd2k
+        vm.unlockPro()
+
+        // Verify persisted across fresh SettingsStore & StudioViewModel instances
+        let reloadedSettings = SettingsStore(defaults: testDefaults)
+        XCTAssertTrue(reloadedSettings.useCoreML)
+        XCTAssertFalse(reloadedSettings.defaultFaceAlign)
+        XCTAssertTrue(reloadedSettings.defaultShowLandmarks)
+        XCTAssertEqual(.uhd2k, reloadedSettings.exportResolution)
+        XCTAssertTrue(reloadedSettings.isProUnlocked)
+
+        let reloadedVM = StudioViewModel(
+            processorFactory: { recorder },
+            creationsStore: store,
+            settingsStore: reloadedSettings,
+            photoLibraryService: MockPhotoLibraryService(),
+            debounceNanoseconds: 30_000_000,
+            loadInitialSample: false
+        )
+        XCTAssertTrue(reloadedVM.useCoreML)
+        XCTAssertFalse(reloadedVM.tuningParams.enableFaceAlign)
+        XCTAssertTrue(reloadedVM.tuningParams.showLandmarks)
+        XCTAssertEqual(.uhd2k, reloadedVM.exportResolution)
+        XCTAssertTrue(reloadedVM.isProUnlocked)
+
+        // Verify exportResolution.maxDimension & useCoreML flow into CartoonifyOptions
+        reloadedVM.setCustomSourceImage(makeTestImage(width: 64, height: 64), title: "Settings Test")
+        if let style = Styles.find(id: "comic_book") {
+            reloadedVM.selectStyle(style)
+        }
+        try await Task.sleep(nanoseconds: 120_000_000)
+        XCTAssertEqual(1440, recorder.recordedOptions.last?.maxDimension)
+        XCTAssertEqual(true, recorder.recordedOptions.last?.useCoreML)
+        XCTAssertEqual(false, recorder.recordedOptions.last?.enableFaceAlign)
     }
 }
 

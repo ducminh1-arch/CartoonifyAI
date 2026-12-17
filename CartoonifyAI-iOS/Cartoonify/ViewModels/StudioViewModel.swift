@@ -84,7 +84,21 @@ public final class StudioViewModel: ObservableObject {
     @Published public var selectedBackground: BackgroundTemplate = BackgroundTemplates.all[0]
     @Published public var tuningParams: TuningParams = TuningParams()
     @Published public var isTuningExpanded: Bool = false
-    @Published public var useCoreML: Bool = false
+    @Published public var useCoreML: Bool = false {
+        didSet { settingsStore.useCoreML = useCoreML }
+    }
+    @Published public var exportResolution: ExportResolution = .fhd1080 {
+        didSet { settingsStore.exportResolution = exportResolution }
+    }
+    @Published public var defaultFaceAlign: Bool = true {
+        didSet { settingsStore.defaultFaceAlign = defaultFaceAlign }
+    }
+    @Published public var defaultShowLandmarks: Bool = false {
+        didSet { settingsStore.defaultShowLandmarks = defaultShowLandmarks }
+    }
+    @Published public var isProUnlocked: Bool = false {
+        didSet { settingsStore.isProUnlocked = isProUnlocked }
+    }
 
     // MARK: - Comparison & Landmarks Overlay
     @Published public var comparisonMode: ComparisonMode = .split
@@ -111,6 +125,7 @@ public final class StudioViewModel: ObservableObject {
     // MARK: - Dependencies & Tasks
     private let processorFactory: () -> CartoonProcessing
     private let creationsStore: CreationsStore
+    private let settingsStore: SettingsStore
     private let photoLibraryService: PhotoLibrarySaving
     private let debounceNanoseconds: UInt64
 
@@ -124,6 +139,7 @@ public final class StudioViewModel: ObservableObject {
         self.init(
             processorFactory: { CartoonProcessor(onnxEngine: engine) },
             creationsStore: CreationsStore(),
+            settingsStore: SettingsStore(),
             photoLibraryService: PhotoLibraryService(),
             debounceNanoseconds: 300_000_000,
             loadInitialSample: true
@@ -133,14 +149,26 @@ public final class StudioViewModel: ObservableObject {
     public init(
         processorFactory: @escaping () -> CartoonProcessing,
         creationsStore: CreationsStore,
+        settingsStore: SettingsStore = SettingsStore(),
         photoLibraryService: PhotoLibrarySaving = PhotoLibraryService(),
         debounceNanoseconds: UInt64 = 300_000_000,
         loadInitialSample: Bool = true
     ) {
         self.processorFactory = processorFactory
         self.creationsStore = creationsStore
+        self.settingsStore = settingsStore
         self.photoLibraryService = photoLibraryService
         self.debounceNanoseconds = debounceNanoseconds
+
+        self.useCoreML = settingsStore.useCoreML
+        self.exportResolution = settingsStore.exportResolution
+        self.defaultFaceAlign = settingsStore.defaultFaceAlign
+        self.defaultShowLandmarks = settingsStore.defaultShowLandmarks
+        self.isProUnlocked = settingsStore.isProUnlocked
+        self.tuningParams = TuningParams(
+            enableFaceAlign: settingsStore.defaultFaceAlign,
+            showLandmarks: settingsStore.defaultShowLandmarks
+        )
 
         self.creations = creationsStore.loadAll()
 
@@ -264,7 +292,10 @@ public final class StudioViewModel: ObservableObject {
     }
 
     public func resetTuningParams() {
-        var defaults = TuningParams()
+        var defaults = TuningParams(
+            enableFaceAlign: defaultFaceAlign,
+            showLandmarks: defaultShowLandmarks
+        )
         if let style = selectedStyle {
             defaults = defaults.applyingStyle(style)
         }
@@ -272,6 +303,20 @@ public final class StudioViewModel: ObservableObject {
         hasUserEditedTuningForCurrentStyle = false
         guard isTransformed, selectedStyle != nil else { return }
         scheduleDebouncedProcessing(toastOnComplete: "Reset tuning to defaults")
+    }
+
+    public func openStudioWithPreset(sample: SamplePortrait, style: CartoonStyle, customImageFileName: String? = nil) {
+        if let customImageFileName, let customImg = ImageUtils.loadSampleImage(fileName: customImageFileName) {
+            cancelPendingProcessing()
+            selectedPortraitId = sample.id
+            selectedPortraitTitle = sample.title
+            sourceImage = customImg
+            resetTransformationState()
+        } else {
+            selectSamplePortrait(sample)
+        }
+        activeTab = .studio
+        selectStyle(style)
     }
 
     public func setSplitPosition(_ value: Double) {
@@ -305,6 +350,7 @@ public final class StudioViewModel: ObservableObject {
         let currentParams = tuningParams
         let currentBgId = selectedBackground.id
         let useCoreMLFlag = useCoreML
+        let targetMaxDim = exportResolution.maxDimension
         let factory = processorFactory
 
         isProcessing = true
@@ -324,7 +370,7 @@ public final class StudioViewModel: ObservableObject {
             brightness: currentParams.brightness,
             overlayPosterBadge: currentParams.overlayPosterBadge,
             overlayActionBox: currentParams.overlayActionBox,
-            maxDimension: 1080,
+            maxDimension: targetMaxDim,
             useCoreML: useCoreMLFlag
         )
 
@@ -415,6 +461,28 @@ public final class StudioViewModel: ObservableObject {
         isSharePresented = true
     }
 
+    public func prepareShare(image: UIImage) {
+        shareImage = image
+        isSharePresented = true
+    }
+
+    public func saveCreationToPhotos(_ item: CreationItem) {
+        guard let image = creationsStore.loadResultImage(for: item) else {
+            showToast("Could not load saved creation")
+            return
+        }
+        Task { [weak self] in
+            guard let self else { return }
+            do {
+                try await self.photoLibraryService.saveImage(image)
+                self.showToast("Saved to Photo Library!")
+            } catch {
+                self.errorMessage = error.localizedDescription
+                self.showToast("Photo Library permission required")
+            }
+        }
+    }
+
     public func saveToPhotosAndCreations() {
         guard let resultImg = activeDisplayImage else { return }
         let originalImg = sourceImage ?? resultImg
@@ -491,6 +559,43 @@ public final class StudioViewModel: ObservableObject {
 
     public func loadResultImage(for item: CreationItem) -> UIImage? {
         creationsStore.loadResultImage(for: item)
+    }
+
+    public func loadOriginalImage(for item: CreationItem) -> UIImage? {
+        creationsStore.loadOriginalImage(for: item)
+    }
+
+    public func clearAllCreations() {
+        do {
+            creations = try creationsStore.clearAll()
+            showToast("Cleared all saved creations")
+        } catch {
+            errorMessage = "Failed to clear creations: \(error.localizedDescription)"
+        }
+    }
+
+    public func creationsDiskUsageBytes() -> UInt64 {
+        creationsStore.totalDiskUsageBytes()
+    }
+
+    public func unlockPro() {
+        isProUnlocked = true
+        showToast("Cartoonify PRO unlocked!")
+    }
+
+    public func restorePurchases() {
+        isProUnlocked = true
+        showToast("PRO purchases restored!")
+    }
+
+    public func setDefaultFaceAlign(_ enabled: Bool) {
+        defaultFaceAlign = enabled
+        tuningParams.enableFaceAlign = enabled
+    }
+
+    public func setDefaultShowLandmarks(_ enabled: Bool) {
+        defaultShowLandmarks = enabled
+        setShowLandmarks(enabled)
     }
 
     // MARK: - Helpers

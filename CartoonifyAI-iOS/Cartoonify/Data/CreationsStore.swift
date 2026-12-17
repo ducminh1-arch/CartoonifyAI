@@ -119,6 +119,35 @@ public final class CreationsStore {
         return updated
     }
 
+    @discardableResult
+    public func clearAll() throws -> [CreationItem] {
+        let existing = loadAll()
+        for item in existing {
+            try? fileManager.removeItem(at: resultFileURL(for: item))
+            try? fileManager.removeItem(at: originalFileURL(for: item))
+        }
+        try writeIndex([])
+        return []
+    }
+
+    public func totalDiskUsageBytes() -> UInt64 {
+        guard let contents = try? fileManager.contentsOfDirectory(
+            at: directoryURL,
+            includingPropertiesForKeys: [.fileSizeKey],
+            options: [.skipsHiddenFiles]
+        ) else {
+            return 0
+        }
+        var total: UInt64 = 0
+        for fileURL in contents {
+            if let values = try? fileURL.resourceValues(forKeys: [.fileSizeKey]),
+               let fileSize = values.fileSize {
+                total += UInt64(max(0, fileSize))
+            }
+        }
+        return total
+    }
+
     public func resultFileURL(for item: CreationItem) -> URL {
         directoryURL.appendingPathComponent(item.resultFileName)
     }

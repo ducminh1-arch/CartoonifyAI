@@ -11,6 +11,7 @@ public struct AppShellView: View {
 
             VStack(spacing: 0) {
                 AppHeaderView(
+                    isProUnlocked: viewModel.isProUnlocked,
                     onOpenProModal: { viewModel.isProModalPresented = true },
                     onLongPressDebug: { viewModel.isDebugViewPresented = true }
                 )
@@ -19,13 +20,13 @@ public struct AppShellView: View {
                 Group {
                     switch viewModel.activeTab {
                     case .explore:
-                        ExplorePlaceholderView(viewModel: viewModel)
+                        ExploreView(viewModel: viewModel)
                     case .studio:
                         StudioView(viewModel: viewModel)
                     case .creations:
-                        CreationsPlaceholderView(viewModel: viewModel)
+                        CreationsView(viewModel: viewModel)
                     case .settings:
-                        SettingsPlaceholderView(viewModel: viewModel)
+                        SettingsView(viewModel: viewModel)
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -49,7 +50,11 @@ public struct AppShellView: View {
         }
         .animation(.easeOut(duration: 0.22), value: viewModel.toastMessage)
         .sheet(isPresented: $viewModel.isProModalPresented) {
-            ProModalView()
+            ProModalView(
+                isProUnlocked: $viewModel.isProUnlocked,
+                onRestorePurchases: { viewModel.restorePurchases() },
+                onUnlockPro: { viewModel.unlockPro() }
+            )
         }
         .sheet(isPresented: $viewModel.isDebugViewPresented) {
             NavigationView {
@@ -75,10 +80,16 @@ public struct AppShellView: View {
 // MARK: - Top App Header
 
 public struct AppHeaderView: View {
+    public let isProUnlocked: Bool
     public let onOpenProModal: () -> Void
     public let onLongPressDebug: () -> Void
 
-    public init(onOpenProModal: @escaping () -> Void, onLongPressDebug: @escaping () -> Void) {
+    public init(
+        isProUnlocked: Bool = false,
+        onOpenProModal: @escaping () -> Void,
+        onLongPressDebug: @escaping () -> Void
+    ) {
+        self.isProUnlocked = isProUnlocked
         self.onOpenProModal = onOpenProModal
         self.onLongPressDebug = onLongPressDebug
     }
@@ -139,13 +150,21 @@ public struct AppHeaderView: View {
                     HStack(spacing: 4) {
                         Image(systemName: "crown.fill")
                             .font(.system(size: 11, weight: .bold))
-                        Text("PRO")
+                        Text(isProUnlocked ? "PRO ✓" : "PRO")
                             .font(.system(size: 11, weight: .heavy))
                     }
-                    .foregroundColor(.white)
+                    .foregroundColor(isProUnlocked ? AppTheme.bgPrimary : .white)
                     .padding(.horizontal, 11)
                     .padding(.vertical, 5)
-                    .background(AppTheme.brandGradient)
+                    .background(
+                        Group {
+                            if isProUnlocked {
+                                AppTheme.goldGradient
+                            } else {
+                                AppTheme.brandGradient
+                            }
+                        }
+                    )
                     .clipShape(Capsule())
                     .shadow(color: .black.opacity(0.3), radius: 4, x: 0, y: 2)
                 }
